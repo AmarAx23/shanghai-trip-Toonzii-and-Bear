@@ -1070,7 +1070,7 @@
         var H = 670 + hs.reduce(function (a, b) { return a + b + 86; }, 0) + tipH + 120;
         cv.height = H; background(c, H);
         var zh = LANG === 'zh';
-        var y = header(c, hero, (zh ? '上海之旅 2026 · SHANGHAI TRIP' : 'SHANGHAI TRIP 2026') + (d.disney ? ' · DISNEY DAY' : ''), null, zh ? '第' + d.n + '天 • ' + (d.zh || d.title) : 'DAY ' + d.n + ' • ' + d.title, zh ? d.title : null, '📅 ' + (zh ? '2026年' + zhDate(d.iso) : d.date + ' 2026') + (d.wx ? '  ·  ' + d.wx.replace(/[\u0E00-\u0E7F]+/g, '').trim() : ''));
+        var y = header(c, hero, (zh ? '上海之旅 2026 · SHANGHAI TRIP' : 'SHANGHAI TRIP 2026') + (d.disney ? ' · DISNEY DAY' : ''), null, zh ? '第' + d.n + '天 • ' + (d.zh || d.title) : 'DAY ' + d.n + ' • ' + d.title, zh ? d.title : null, '📅 ' + (zh ? '2026年' + zhDate(d.iso) : d.date + ' 2026') + (wxShort(d.wx) ? '  ·  ' + wxShort(d.wx) : ''));
         y += 20;
         d.evs.forEach(function (e, i) {
           if (i) { c.fillStyle = GOLD; for (var k = 0; k < 4; k++) { c.beginPath(); c.arc(W / 2, y - 76 + k * 14, 4, 0, 7); c.fill(); } }
@@ -1126,7 +1126,7 @@
         var tipH = tipHeight(c, d.tip), H = Math.max(A4H, HDR_H + 130 + Math.max(colH[0], colH[1]) + tipH + 110);
         cv.height = H; background(c, H);
         var zh = LANG === 'zh';
-        var y0 = header(c, hero, (zh ? '上海之旅 2026 · SHANGHAI TRIP' : 'SHANGHAI TRIP 2026') + (d.disney ? ' · DISNEY DAY' : ''), null, zh ? '第' + d.n + '天 • ' + (d.zh || d.title) : 'DAY ' + d.n + ' • ' + d.title, zh ? d.title : null, '📅 ' + (zh ? '2026年' + zhDate(d.iso) : d.date + ' 2026') + (d.wx ? '  ·  ' + d.wx.replace(/[฀-๿]+/g, '').trim() : '')) + 30;
+        var y0 = header(c, hero, (zh ? '上海之旅 2026 · SHANGHAI TRIP' : 'SHANGHAI TRIP 2026') + (d.disney ? ' · DISNEY DAY' : ''), null, zh ? '第' + d.n + '天 • ' + (d.zh || d.title) : 'DAY ' + d.n + ' • ' + d.title, zh ? d.title : null, '📅 ' + (zh ? '2026年' + zhDate(d.iso) : d.date + ' 2026') + (wxShort(d.wx) ? '  ·  ' + wxShort(d.wx) : '')) + 30;
         cols.forEach(function (ix, k) {
           var y = y0, o = O(k);
           ix.forEach(function (i, j) {
@@ -1163,14 +1163,17 @@
       footer(c, A4H - 110, '');
       W = keep; return toBlob(cv);
     }
-    var a4cache = {};
+    var a4cache = {}, a4files = {};
+    function wxShort(s) { var m = (s || '').match(/(\S*)\s*(-?\d+\s*[–-]\s*-?\d+\s*°C)/); return m ? ((m[1] && !/\d/.test(m[1]) ? m[1] + ' ' : '') + m[2]) : ''; }
     function buildA4() {
       if (a4cache[LANG]) return Promise.resolve(a4cache[LANG]);
       var lang = LANG, days = $$('.day').map(dayData), urls = [];
       return img('img/hd/hero-960.webp').then(function (hero) {
         var chain = Promise.all(days.map(function (d) { return img(d.cover); })).then(function (cs) { return drawCoverA4(days, hero, cs); }).then(function (b) { urls.push(URL.createObjectURL(b)); });
-        days.forEach(function (d) { chain = chain.then(function () { return drawDayA4(d, hero); }).then(function (b) { urls.push(URL.createObjectURL(b)); stEl.textContent = 'กำลังเตรียมภาพสำหรับพิมพ์ ' + urls.length + '/' + (days.length + 1) + '…'; }); });
-        return chain.then(function () { a4cache[lang] = urls; return urls; });
+        var fl = [];
+        chain = chain.then(function () { return fetch(urls[0]).then(function (r) { return r.blob(); }).then(function (b) { fl.push(new File([b], 'shanghai-A4-00.jpg', { type: b.type || 'image/jpeg' })); }); });
+        days.forEach(function (d) { chain = chain.then(function () { return drawDayA4(d, hero); }).then(function (b) { urls.push(URL.createObjectURL(b)); fl.push(new File([b], 'shanghai-A4-day' + d.n + '.jpg', { type: b.type || 'image/jpeg' })); stEl.textContent = 'กำลังเตรียมภาพสำหรับพิมพ์ ' + urls.length + '/' + (days.length + 1) + '…'; }); });
+        return chain.then(function () { a4cache[lang] = urls; a4files[lang] = fl; return urls; });
       });
     }
     function addFig(blob, name, cap) {
@@ -1193,6 +1196,7 @@
       }).then(function () {
         busy = false; if (myLang !== LANG) { generate(); return; } saveB.disabled = false; $('#pst-pimg').disabled = false;
         stEl.textContent = 'เสร็จแล้ว ' + total + ' ภาพ · แตะที่ภาพเพื่อดูขยาย ปัดซ้าย-ขวาดูภาพถัดไป' + (MOBILE ? '' : ' · กด 💾 ในหน้าดูภาพเพื่อบันทึกทีละภาพ');
+        if (IOS && navigator.share) { var m0 = stEl.textContent; buildA4().then(function () { if (!busy) stEl.textContent = m0; }).catch(function () {}); }
       }).catch(function () { busy = false; stEl.textContent = 'ทำภาพไม่สำเร็จ ลองใหม่อีกครั้ง'; });
     }
     function open() { ov.hidden = false; document.documentElement.style.overflow = 'hidden'; generate(); }
@@ -1200,7 +1204,7 @@
     $$('.pst-lang button').forEach(function (b) { b.addEventListener('click', function () {
       var l = b.getAttribute('data-lang'); if (l === LANG) return; LANG = l;
       $$('.pst-lang button').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); });
-      files = []; shots = []; grid.innerHTML = ''; saveB.disabled = true; $('#pst-pimg').disabled = true; if (!busy) generate();
+      files = []; shots = []; grid.innerHTML = ''; saveB.disabled = true; $('#pst-pimg').disabled = true; $('#pst-pimg').innerHTML = '🖼️ พิมพ์ภาพ A4'; if (!busy) generate();
     }); });
     $('#print-btn').addEventListener('click', open);
     $('#pst-x').addEventListener('click', close);
@@ -1232,8 +1236,24 @@
     $('#pv-dl').addEventListener('click', function () { var sh = shots[at]; if (!sh) return; var a = document.createElement('a'); a.href = sh.url; a.download = sh.name; document.body.appendChild(a); a.click(); a.remove(); });
     // Print the summary pictures themselves, one per A4 page
     var pimgB = $('#pst-pimg'), pp = $('#pstprint');
+    var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var pimgLabel = pimgB.innerHTML;
+    if (IOS) { var tip = $('.pst-tip'); if (tip) tip.innerHTML = '🖨️ บน iPhone/iPad: แตะ <b>พิมพ์ภาพ A4</b> แล้วในเมนูแชร์เลือก <b>"พิมพ์"</b> (Print) · ส่งเข้าเครื่องพิมพ์ AirPrint หรือบันทึกเป็น PDF ได้'; }
     pimgB.addEventListener('click', function () {
       if (!shots.length || pimgB.disabled) return;
+      if (IOS && navigator.share) {
+        var fl = a4files[LANG];
+        if (fl && canFiles(fl)) {   // ready: open the share sheet straight from this tap → choose "พิมพ์ / Print"
+          stEl.textContent = 'ในเมนูแชร์ เลื่อนลงแล้วเลือก "พิมพ์" (Print) · ตั้งกระดาษ A4';
+          navigator.share({ files: fl, title: 'แผนเที่ยวเซี่ยงไฮ้ A4' }).catch(function () {});
+          return;
+        }
+        pimgB.disabled = true;
+        buildA4().then(function () {   // iOS needs a fresh tap to open the share sheet
+          pimgB.disabled = false; pimgB.innerHTML = '🖨️ พร้อมแล้ว แตะอีกครั้ง'; stEl.textContent = 'เตรียมภาพ A4 เสร็จแล้ว แตะปุ่มอีกครั้ง แล้วเลือก "พิมพ์" ในเมนูแชร์';
+        }).catch(function () { pimgB.disabled = false; stEl.textContent = 'เตรียมภาพสำหรับพิมพ์ไม่สำเร็จ ลองใหม่อีกครั้ง'; });
+        return;
+      }
       pimgB.disabled = true; var msg = stEl.textContent;
       buildA4().then(function (urls) {
       pimgB.disabled = false; stEl.textContent = msg;
